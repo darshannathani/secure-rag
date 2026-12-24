@@ -13,6 +13,10 @@ x-database: &database
     timeout: 3s
     retries: 60
 
+x-app: &app
+  image: secure-rag-app
+  build: .
+
 services:
   db:
     <<: *database
@@ -24,6 +28,33 @@ services:
   embeddings:
     build: ./embeddings
 
+  # Loads documents/ once, then stops.
+  load:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+      embeddings:
+        condition: service_started
+    command: ["python", "-m", "app.ingest"]
+
+  api:
+    <<: *app
+    depends_on:
+      load:
+        condition: service_completed_successfully
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    command: ["uvicorn", "--factory", "app.main:build", "--host", "0.0.0.0", "--port", "8000"]
+
   # A separate, throwaway database, so tests never touch the demo's data.
   db-test:
     <<: *database
@@ -34,7 +65,7 @@ services:
       - /var/lib/postgresql/data
 
   tests:
-    build: .
+    <<: *app
     profiles: [test]
     depends_on:
       db-test:

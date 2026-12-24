@@ -9,6 +9,7 @@ leaky   DELIBERATELY INSECURE, for comparison. The database account sees every
 from dataclasses import dataclass
 from typing import Literal
 
+import psycopg
 from psycopg_pool import ConnectionPool
 
 from app.config import Settings
@@ -43,10 +44,12 @@ class Chunk:
 
 
 class Searcher:
-    def __init__(self, settings: Settings, pool_size: int = 4):
+    def __init__(self, settings: Settings, pool_size: int = 4, timeout_s: float = 5):
         self._settings = settings
         self._pools = {
-            version: ConnectionPool(dsn, min_size=1, max_size=pool_size, open=True)
+            version: ConnectionPool(
+                dsn, min_size=1, max_size=pool_size, timeout=timeout_s, open=True
+            )
             for version, dsn in (
                 ("secure", settings.app_dsn),
                 ("leaky", settings.leaky_dsn),
@@ -56,6 +59,15 @@ class Searcher:
     def close(self) -> None:
         for pool in self._pools.values():
             pool.close()
+
+    def is_ready(self) -> bool:
+        try:
+            for pool in self._pools.values():
+                with pool.connection() as conn:
+                    conn.execute("SELECT 1")
+        except psycopg.OperationalError:
+            return False
+        return True
 
     def search(
         self,

@@ -26,6 +26,54 @@ def loaded(ingest_conn, embeddings_ready):
     load(ingest_conn, DOCUMENTS, reset=True)
 
 
+@pytest.fixture
+def searcher(settings, loaded):
+    from app.search import Searcher
+
+    searcher = Searcher(settings)
+    yield searcher
+    searcher.close()
+
+
+class Writer:
+    """Stands in for Claude. Keeps every prompt it was given."""
+
+    def __init__(self):
+        self.reply = "stub answer"
+        self.prompts = []
+
+    def write(self, prompt):
+        self.prompts.append(prompt)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+@pytest.fixture
+def writer():
+    return Writer()
+
+
+@pytest.fixture
+def api(settings, searcher, writer):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    return TestClient(create_app(settings, searcher, writer))
+
+
+def ask(client, user_id, question, token=None, **body):
+    """Log in as a demo user and ask. Extra keywords go into the request body."""
+    if token is None:
+        token = client.post("/login", json={"user_id": user_id}).json()["token"]
+    return client.post(
+        "/ask",
+        json={"question": question, **body},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+
 def _connection(dsn):
     with psycopg.connect(dsn, autocommit=True) as conn:
         yield conn

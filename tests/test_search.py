@@ -4,7 +4,7 @@ import psycopg
 import pytest
 
 from app.embed import embed, to_sql
-from app.search import SEARCH_SQL, Searcher
+from app.search import SEARCH_SQL
 
 Q = "Are any big changes coming?"
 NEWSLETTER = "Staff newsletter, spring"
@@ -20,13 +20,6 @@ SAMPLE_QUESTIONS = [
     ("executive", "Which company are we buying?", MA_PLAN),
     ("executive", "Are job cuts planned?", "Cost reduction plan"),
 ]
-
-
-@pytest.fixture
-def searcher(settings, loaded):
-    searcher = Searcher(settings)
-    yield searcher
-    searcher.close()
 
 
 def titles(chunks):
