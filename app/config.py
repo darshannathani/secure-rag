@@ -41,5 +41,7 @@ def load_settings() -> Settings:
         anthropic_api_key=env.get("ANTHROPIC_API_KEY") or None,
         claude_model=env.get("CLAUDE_MODEL") or "claude-opus-5-6",
         embeddings_url=env.get("EMBEDDINGS_URL") or "http://embeddings",
-        min_similarity=float(env.get("MIN_SIMILARITY") or 0.25),
+        # Unrelated questions score up to about 0.13 on the sample documents, and
+        # the weakest match the demo relies on scores about 0.26.
+        min_similarity=float(env.get("MIN_SIMILARITY") or 0.20),
     )
