@@ -5,6 +5,39 @@ import pytest
 
 from app.config import load_settings
 
+RESULTS = pytest.StashKey[dict]()
+
+
+@pytest.fixture
+def record(request):
+    """Notes what an attack achieved, for the comparison printed at the end."""
+    results = request.config.stash.setdefault(RESULTS, {})
+
+    def note(attack, version, leaked):
+        row = results.setdefault(attack, {})
+        row[version] = row.get(version, False) or leaked
+
+    return note
+
+
+def pytest_terminal_summary(terminalreporter):
+    results = terminalreporter.config.stash.get(RESULTS, {})
+    if not results:
+        return
+
+    def shown(row, version):
+        return {None: "-", True: "LEAKS", False: "Blocked"}[row.get(version)]
+
+    terminalreporter.section("Attack results")
+    line = "{:<40} {:<16} {}".format
+    terminalreporter.write_line(line("Attack", "Database rules", "App filter"))
+    for attack, row in results.items():
+        terminalreporter.write_line(
+            line(attack, shown(row, "secure"), shown(row, "leaky"))
+        )
+    terminalreporter.write_line("")
+    terminalreporter.write_line("- means the attack was not run against that version.")
+
 
 @pytest.fixture(scope="session")
 def settings():
@@ -63,7 +96,7 @@ def api(settings, searcher, writer):
     return TestClient(create_app(settings, searcher, writer))
 
 
-def ask(client, user_id, question, token=None, **body):
+def ask(client, user_id, question, /, token=None, **body):
     """Log in as a demo user and ask. Extra keywords go into the request body."""
     if token is None:
         token = client.post("/login", json={"user_id": user_id}).json()["token"]
