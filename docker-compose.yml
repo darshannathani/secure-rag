@@ -20,6 +20,10 @@ services:
       - ./db:/docker-entrypoint-initdb.d:ro
       - db-data:/var/lib/postgresql/data
 
+  # Turns text into vectors. Holds no documents, permissions or keys.
+  embeddings:
+    build: ./embeddings
+
   # A separate, throwaway database, so tests never touch the demo's data.
   db-test:
     <<: *database
@@ -35,6 +39,8 @@ services:
     depends_on:
       db-test:
         condition: service_healthy
+      embeddings:
+        condition: service_started
     environment:
       DB_HOST: db-test
       TEST_OWNER_DSN: postgresql://postgres:demo-superuser@db-test/rag

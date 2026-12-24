@@ -11,6 +11,21 @@ def settings():
     return load_settings()
 
 
+@pytest.fixture(scope="session")
+def embeddings_ready():
+    from app.embed import wait_ready
+
+    wait_ready()
+
+
+@pytest.fixture
+def loaded(ingest_conn, embeddings_ready):
+    """The sample documents, freshly loaded with their starting access."""
+    from app.ingest import DOCUMENTS, load
+
+    load(ingest_conn, DOCUMENTS, reset=True)
+
+
 def _connection(dsn):
     with psycopg.connect(dsn, autocommit=True) as conn:
         yield conn
