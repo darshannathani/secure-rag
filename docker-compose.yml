@@ -1,0 +1,46 @@
+name: secure-rag
+
+x-database: &database
+  image: pgvector/pgvector:0.8.1-pg17
+  environment:
+    POSTGRES_DB: rag
+    POSTGRES_PASSWORD: demo-superuser
+  healthcheck:
+    # -h matters: during first-time setup Postgres listens only on its local
+    # socket, so checking over TCP waits until the db/ scripts have finished.
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "rag"]
+    interval: 1s
+    timeout: 3s
+    retries: 60
+
+services:
+  db:
+    <<: *database
+    volumes:
+      - ./db:/docker-entrypoint-initdb.d:ro
+      - db-data:/var/lib/postgresql/data
+
+  # A separate, throwaway database, so tests never touch the demo's data.
+  db-test:
+    <<: *database
+    profiles: [test]
+    volumes:
+      - ./db:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  tests:
+    build: .
+    profiles: [test]
+    depends_on:
+      db-test:
+        condition: service_healthy
+    environment:
+      DB_HOST: db-test
+      TEST_OWNER_DSN: postgresql://postgres:demo-superuser@db-test/rag
+    volumes:
+      - .:/work
+    command: ["pytest", "-v"]
+
+volumes:
+  db-data:
