@@ -55,6 +55,22 @@ services:
       retries: 20
     command: ["uvicorn", "--factory", "app.main:build", "--host", "0.0.0.0", "--port", "8000"]
 
+  ui:
+    <<: *app
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:8601:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    command: ["streamlit", "run", "ui/page.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true", "--browser.gatherUsageStats=false", "--browser.serverAddress=localhost", "--browser.serverPort=8601", "--client.toolbarMode=viewer"]
+
   # A separate, throwaway database, so tests never touch the demo's data.
   db-test:
     <<: *database
