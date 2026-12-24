@@ -19,7 +19,8 @@ docker compose up --build
 ```
 
 Then open http://localhost:8601. The first build downloads the images and the embedding model, so it
-takes a few minutes. No AI key is needed: without one, the page shows the passages that were found
+takes a few minutes. The embedding image is made for Intel and AMD processors. Apple Silicon Macs
+should run it through Docker's emulation, more slowly, but this has not been tested on one. No AI key is needed: without one, the page shows the passages that were found
 instead of a written answer.
 
 ## Five-minute tour
@@ -53,7 +54,7 @@ The whole rule is in [db/03_rule.sql](db/03_rule.sql):
   that one transaction.
 - Row-level security then hides every document and passage the user may not read.
 - With no user, or an unknown one, nothing is visible.
-- The account the API uses cannot read the access lists, change them, or switch the rule off.
+- The account the secure version uses cannot read the access lists, change them, or switch the rule off.
 
 The search itself is in [app/search.py](app/search.py). The secure version's SQL has no permission
 filter at all.
@@ -101,18 +102,19 @@ is only used to find similar text, and its instructions cannot change which rows
 ## Known limits
 
 - **The database trusts the API.** Someone who takes over the API server, or finds a way to inject
-  SQL into it, could pretend to be any user.
+  SQL into it, could pretend to be any user. In this demo the API also holds the login of the leaky
+  version, which can read everything. A real system would not have that account at all.
 - **Response times are not evened out.** In theory, timing could hint at hidden content.
 - **Allowed passages go to an outside AI service** when a key is set. Real company data would need a
   review first.
 - **The audit log stores questions**, which can be sensitive themselves.
 
-This is a demo: login has no password, and the database passwords are fixed. The database can only be
-reached from inside Docker, and the page and API only from your own computer.
+This is a demo: login has no password, and the database passwords are fixed. The database port is
+not published, and the page and API can only be reached from your own computer.
 
-A document's groups are read from its file only the first time it is loaded. After that the database is
-in charge, so loading again never brings back access that was removed. To apply groups you changed in
-a file, use `--reset`.
+Loading documents again can take access away, but never gives it. If you remove a group from a file,
+that group loses access on the next load. If you add a group, or want back access that was removed, use
+`--reset`. A file with missing, misspelled or malformed groups stops the load, and nothing changes.
 
 ## What would change at a larger scale
 
@@ -127,5 +129,5 @@ a file, use `--reset`.
 ## Turn on written answers
 
 Copy `.env.example` to `.env`, add an Anthropic API key, and run `docker compose up --build` again.
-The model is a setting in `.env`. If it declines a question, another
+The model is a setting, and `.env.example` lists suitable ones. If it declines a question, another
 model may answer instead. Each question then costs a small amount.

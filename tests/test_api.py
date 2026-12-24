@@ -122,6 +122,29 @@ def test_bad_question_is_422_and_not_audited(api, owner_conn, question):
     assert audit_count(owner_conn) == before
 
 
+@pytest.mark.parametrize("path,status", [("/ask", 422), ("/login", 404)])
+def test_invalid_unicode_is_refused_without_echoing_it(api, path, status):
+    token = api.post("/login", json={"user_id": "junior"}).json()["token"]
+    reply = api.post(
+        path,
+        content=r'{"question": "\ud800 PRIVATE", "user_id": "\ud800 PRIVATE"}',
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+    )
+    assert reply.status_code == status
+    assert "PRIVATE" not in reply.text
+
+
+def test_rejected_question_is_not_echoed(api):
+    assert "xxx" not in ask(api, "junior", "x" * 1001).text
+
+
+def test_api_settings_hold_no_loader_login(settings):
+    assert not any("rag_ingest" in str(v) for v in vars(settings).values())
+
+
 def test_longest_question_is_accepted(api):
     assert ask(api, "junior", "word " * 199 + "word?").status_code == 200
 

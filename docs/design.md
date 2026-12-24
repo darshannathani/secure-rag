@@ -68,9 +68,10 @@ The executive cannot read HR case files. This shows that access follows need, no
 About 20 short, invented Markdown files for a fictional company. Each starts with a title and the
 groups allowed to read it. Roughly 12 are for all staff, 4 for HR and 4 for executives.
 
-The groups in a file only set access the first time that document is loaded. After that,
-`document_access` is in charge: loading the file again never restores access that was removed, and
-`copied_groups` is rebuilt from `document_access`. Restarting the demo therefore keeps removals; a
+The groups in a file only grant access the first time that document is loaded. After that, loading the
+file again never restores access that was removed, and `copied_groups` is rebuilt from
+`document_access`. If a group is taken out of the file, it loses access on the next load. (Added after
+the final review: ignoring this would have shown new text to the old audience.) Restarting the demo therefore keeps removals; a
 separate reset command returns everything to the starting state.
 
 A leak means that any chunk of a document the user may not read was retrieved. Tests compare the

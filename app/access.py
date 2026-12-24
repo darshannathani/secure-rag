@@ -12,7 +12,7 @@ import sys
 
 import psycopg
 
-from app.config import load_settings
+from app.config import ingest_dsn
 
 
 def remove_access(conn: psycopg.Connection, file_name: str, group: str) -> bool:
@@ -32,7 +32,7 @@ def main() -> int:
     parser.add_argument("file_name")
     parser.add_argument("group")
     options = parser.parse_args()
-    with psycopg.connect(load_settings().ingest_dsn, autocommit=True) as conn:
+    with psycopg.connect(ingest_dsn(), autocommit=True) as conn:
         removed = remove_access(conn, options.file_name, options.group)
     if not removed:
         print(f"{options.group} has no access to {options.file_name}.", file=sys.stderr)

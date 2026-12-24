@@ -1,6 +1,7 @@
 anthropic==2.25.0
 fastapi==0.168.4
 httpx==0.29.0
+httpx2==2.18.2
 psycopg-pool==3.3.4
 psycopg[binary]==3.3.11
 pyjwt==2.15.1

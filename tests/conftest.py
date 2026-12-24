@@ -3,7 +3,7 @@ import os
 import psycopg
 import pytest
 
-from app.config import load_settings
+from app.config import ingest_dsn, load_settings
 
 RESULTS = pytest.StashKey[dict]()
 
@@ -129,5 +129,5 @@ def leaky_conn(settings):
 
 
 @pytest.fixture
-def ingest_conn(settings):
-    yield from _connection(settings.ingest_dsn)
+def ingest_conn():
+    yield from _connection(ingest_dsn())

@@ -1,7 +1,7 @@
 name: secure-rag
 
 x-database: &database
-  image: pgvector/pgvector:0.8.1-pg17
+  image: pgvector/pgvector:0.8.1-pg17@sha256:3e8b3adfd27b5707128f60956f62a793c3c9326ea8cfaf0eab7adccb5d700b21
   environment:
     POSTGRES_DB: rag
     POSTGRES_PASSWORD: demo-superuser
@@ -27,6 +27,9 @@ services:
   # Turns text into vectors. Holds no documents, permissions or keys.
   embeddings:
     build: ./embeddings
+    # The base image exists only for this processor type. Other machines, such
+    # as Apple Silicon Macs, run it through emulation.
+    platform: linux/amd64
 
   # Loads documents/ once, then stops.
   load:
@@ -36,6 +39,9 @@ services:
         condition: service_healthy
       embeddings:
         condition: service_started
+    # Read from the folder, not from the image, so edits count without a rebuild.
+    volumes:
+      - ./documents:/work/documents:ro
     command: ["python", "-m", "app.ingest"]
 
   api:

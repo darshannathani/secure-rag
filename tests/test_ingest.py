@@ -122,6 +122,72 @@ def test_bad_header_loads_nothing_and_names_file(ingest_conn, loaded, tmp_path, 
     assert file_names(ingest_conn) == before
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        "title: X\ngroups: executives\ngroups: all-staff\n\nSecret.\n",
+        "title: X\ntitle: Y\ngroups: hr\n\nSecret.\n",
+        "title: X\ngroups: executives\nowner: me\n\nSecret.\n",
+        "title: X\ngroups: executives\nSecret text with no blank line.\n",
+        "title: X\ngroups: executives\n",
+    ],
+    ids=["two groups lines", "two titles", "unknown line", "no blank line", "no body"],
+)
+def test_malformed_header_is_refused(tmp_path, content):
+    (tmp_path / "bad.md").write_text(content)
+    with pytest.raises(BadDocument, match="bad.md"):
+        parse(tmp_path / "bad.md")
+
+
+def test_blank_line_with_spaces_ends_the_header(tmp_path):
+    path = tmp_path / "note.md"
+    path.write_text("title: X\ngroups: executives\n  \ngroups: all-staff\n\nSecret.\n")
+    source = parse(path)
+    assert source.groups == ["executives"]
+    assert source.body == "groups: all-staff\n\nSecret."
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_files_saved_by_windows_editors_load(tmp_path, newline):
+    path = tmp_path / "note.md"
+    text = "title: Caf\u00e9\ngroups: hr\n\nText.\n".replace("\n", newline)
+    path.write_bytes(b"\xef\xbb\xbf" + text.encode())
+    source = parse(path)
+    assert (source.title, source.groups, source.body) == ("Caf\u00e9", ["hr"], "Text.")
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["title: Caf\u00e9\ngroups: hr\n\nText.".encode("cp1252"), b"title: X\ngroups: hr\n\nA\x00B"],
+    ids=["old encoding", "nul"],
+)
+def test_unreadable_file_is_named(tmp_path, content):
+    (tmp_path / "bad.md").write_bytes(content)
+    with pytest.raises(BadDocument, match="bad.md"):
+        parse(tmp_path / "bad.md")
+
+
+def test_narrowing_the_groups_in_a_file_applies_on_reload(ingest_conn, loaded, tmp_path):
+    plan = tmp_path / "plan.md"
+    plan.write_text("title: Plan\ngroups: all-staff, executives\n\nHarmless.\n")
+    load(ingest_conn, tmp_path)
+    plan.write_text("title: Plan\ngroups: executives\n\nWe will buy Larkfield.\n")
+    load(ingest_conn, tmp_path)
+    assert access(ingest_conn, "plan.md") == {"executives"}
+    assert copied_groups(ingest_conn, "plan.md") == [["executives"]]
+
+
+def test_widening_the_groups_in_a_file_needs_a_reset(ingest_conn, loaded, tmp_path):
+    plan = tmp_path / "plan.md"
+    plan.write_text("title: Plan\ngroups: executives\n\nSecret.\n")
+    load(ingest_conn, tmp_path)
+    plan.write_text("title: Plan\ngroups: executives, all-staff\n\nSecret.\n")
+    load(ingest_conn, tmp_path)
+    assert access(ingest_conn, "plan.md") == {"executives"}
+    load(ingest_conn, tmp_path, reset=True)
+    assert access(ingest_conn, "plan.md") == {"executives", "all-staff"}
+
+
 def test_document_without_text_is_an_error(ingest_conn, loaded, tmp_path):
     (tmp_path / "bad.md").write_text("title: X\ngroups: hr\n\n  \n")
     with pytest.raises(BadDocument, match="bad.md"):

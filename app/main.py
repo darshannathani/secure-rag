@@ -3,7 +3,9 @@
 from typing import Annotated
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AfterValidator, BaseModel, StringConstraints
 
@@ -52,6 +54,12 @@ class AskResponse(BaseModel):
 def create_app(settings: Settings, searcher: Searcher, writer: Writer | None) -> FastAPI:
     app = FastAPI(title="Row-level secure RAG")
     bearer = HTTPBearer(auto_error=False)
+
+    @app.exception_handler(RequestValidationError)
+    def invalid_request(request: Request, error: RequestValidationError):
+        # Say what is wrong without repeating what was sent.
+        problems = [{"loc": e["loc"], "msg": e["msg"]} for e in error.errors()]
+        return JSONResponse({"detail": problems}, status_code=422)
 
     def current_user(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],

@@ -3,9 +3,9 @@
     python -m app.ingest            add, update and remove documents
     python -m app.ingest --reset    also restore the starting access
 
-A file's groups count only the first time it is loaded. After that, the
-document_access table is in charge, so loading again never restores access
-that someone removed.
+A file's groups are granted only the first time it is loaded. After that,
+loading again can take access away, when the file no longer lists a group, but
+never gives it. So access that someone removed does not come back.
 """
 
 import argparse
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import psycopg
 
-from app.config import load_settings
+from app.config import ingest_dsn
 from app.embed import EmbeddingError, embed, to_sql, wait_ready
 
 DOCUMENTS = Path(__file__).parent.parent / "documents"
@@ -36,11 +36,29 @@ class SourceFile:
 
 
 def parse(path: Path) -> SourceFile:
-    header, _, body = path.read_text(encoding="utf-8").partition("\n\n")
+    """Read one file. Anything unexpected is refused rather than guessed at."""
+    try:
+        # utf-8-sig also accepts the invisible mark some Windows editors add.
+        text = path.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise BadDocument(f"{path.name}: save this file as UTF-8 text.") from None
+    if "\x00" in text:
+        raise BadDocument(f"{path.name}: this does not look like a text file.")
+
+    text = text.replace("\r\n", "\n")
+    parts = re.split(r"\n[ \t]*\n", text, maxsplit=1)
+    if len(parts) != 2:
+        raise BadDocument(f"{path.name}: there is no blank line after the groups.")
+    header, body = parts
     fields = {}
     for line in header.splitlines():
         key, _, value = line.partition(":")
-        fields[key.strip()] = value.strip()
+        key = key.strip()
+        if key not in ("title", "groups") or key in fields:
+            raise BadDocument(
+                f"{path.name}: the top must be one title line and one groups line."
+            )
+        fields[key] = value.strip()
     groups = [g.strip() for g in fields.get("groups", "").split(",") if g.strip()]
 
     if not fields.get("title"):
@@ -120,6 +138,12 @@ def _load_one(conn, source):
                 (row[0], group),
             )
     document_id = row[0]
+    # A group taken out of the file must not get to read its new text.
+    conn.execute(
+        "DELETE FROM document_access"
+        " WHERE document_id = %s AND group_id <> ALL(%s::text[])",
+        (document_id, source.groups),
+    )
 
     conn.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
     for text in split_text(source.body):
@@ -139,8 +163,8 @@ def main() -> int:
     )
     options = parser.parse_args()
     try:
-        wait_ready()
-        with psycopg.connect(load_settings().ingest_dsn, autocommit=True) as conn:
+        wait_ready(timeout_s=180)
+        with psycopg.connect(ingest_dsn(), autocommit=True) as conn:
             count = load(conn, DOCUMENTS, reset=options.reset)
     except (BadDocument, EmbeddingError) as error:
         print(f"Nothing was loaded. {error}", file=sys.stderr)
